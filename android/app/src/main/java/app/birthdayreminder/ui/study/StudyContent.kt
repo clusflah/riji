@@ -210,7 +210,7 @@ private fun StudyEditor(vm: StudyViewModel, log: StudyLog, isNew: Boolean, onDis
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.width(96.dp))
                     listOf(15, 30, 45, 60, 90, 120).forEach { n -> FilterChip(selected = minutes == n.toString(), onClick = { minutes = n.toString() }, label = { Text(StudyLogic.fmtMinutes(n)) }) }
                 }
-                OutlinedTextField(value = note, onValueChange = { note = it.take(500) }, label = { Text("备注（选填）") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = note, onValueChange = { note = it.take(500) }, label = { Text("备注（选填）") }, minLines = 3, modifier = Modifier.fillMaxWidth())
                 if (!isNew) TextButton(onClick = { confirmDelete = true }) { Text("删除这条记录", color = MaterialTheme.colorScheme.error) }
             }
         },
@@ -320,7 +320,7 @@ private fun RemindersDialog(vm: StudyViewModel, onDismiss: () -> Unit) {
                     }
                 }
                 HorizontalDivider()
-                OutlinedTextField(value = title, onValueChange = { title = it.take(40) }, singleLine = true, label = { Text("提醒内容") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = title, onValueChange = { title = it.take(40) }, label = { Text("提醒内容") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 OutlinedButton(onClick = {
                     TimePickerDialog(ctx, { _, h, m -> vm.addReminder(title, "%02d:%02d".format(h, m)) }, 20, 0, true).show()
                 }) { Text("选时间并添加") }

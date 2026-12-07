@@ -143,7 +143,7 @@ fun AllergyEditScreen(initialDate: LocalDate, onBack: () -> Unit, initialPrivate
                 }
             }
             OutlinedTextField(value = note, onValueChange = { note = it.take(200) }, label = { Text("备注（选填，比如用药、诱因）") },
-                modifier = Modifier.fillMaxWidth())
+                minLines = 3, modifier = Modifier.fillMaxWidth())
             if (originalDate != null) {
                 OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("删除这天的记录", color = MaterialTheme.colorScheme.error)

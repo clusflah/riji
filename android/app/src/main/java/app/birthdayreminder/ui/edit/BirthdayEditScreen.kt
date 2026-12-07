@@ -199,6 +199,7 @@ fun BirthdayEditScreen(
                 value = note,
                 onValueChange = { note = it.take(200) },
                 label = { Text("备注（选填）") },
+                minLines = 3,
                 modifier = Modifier.fillMaxWidth()
             )
 

@@ -154,7 +154,7 @@ fun ReminderEditScreen(
                 value = title,
                 onValueChange = { title = it.take(60) },
                 label = { Text("提醒内容") },
-                singleLine = true,
+                minLines = 2,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -224,6 +224,7 @@ fun ReminderEditScreen(
                 value = note,
                 onValueChange = { note = it.take(200) },
                 label = { Text("备注（选填）") },
+                minLines = 3,
                 modifier = Modifier.fillMaxWidth()
             )
 

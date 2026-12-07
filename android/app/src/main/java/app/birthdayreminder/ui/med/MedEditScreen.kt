@@ -194,7 +194,7 @@ fun MedEditScreen(id: String?, onBack: () -> Unit, initialPrivate: Boolean = fal
                 OutlinedButton(onClick = { pickDate(expiry) { expiry = it } }) { Text("有效期：" + (expiry ?: "未填")) }
                 if (expiry != null) TextButton(onClick = { expiry = null }) { Text("清除") }
             }
-            OutlinedTextField(value = note, onValueChange = { note = it.take(200) }, label = { Text("备注（选填）") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = note, onValueChange = { note = it.take(200) }, label = { Text("备注（选填）") }, minLines = 3, modifier = Modifier.fillMaxWidth())
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("提醒")

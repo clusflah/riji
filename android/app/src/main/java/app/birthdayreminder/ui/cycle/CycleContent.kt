@@ -510,7 +510,7 @@ private fun DayEditor(vm: CycleViewModel, date: LocalDate, onDismiss: () -> Unit
                 ChipFlow(CycleLogic.MOODS, { it == mood }) { k -> mood = if (mood == k) "" else k }
                 Text("分泌物", style = MaterialTheme.typography.labelLarge)
                 ChipFlow(CycleLogic.DISCHARGES, { it == discharge }) { k -> discharge = if (discharge == k) "" else k }
-                OutlinedTextField(value = note, onValueChange = { note = it.take(200) }, label = { Text("备注（选填）") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = note, onValueChange = { note = it.take(200) }, label = { Text("备注（选填）") }, minLines = 2, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {

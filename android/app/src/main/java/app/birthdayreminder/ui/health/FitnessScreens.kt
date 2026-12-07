@@ -501,7 +501,7 @@ fun FitnessEditScreen(initialDate: LocalDate, onBack: () -> Unit, initialPrivate
                 }
             }
             OutlinedTextField(value = note, onValueChange = { note = it.take(200) }, label = { Text("备注（选填）") },
-                modifier = Modifier.fillMaxWidth())
+                minLines = 3, modifier = Modifier.fillMaxWidth())
             // ---------------- 身体数据（折叠）：身高、三围、体脂、心率、睡眠、血压、血氧 ----------------
             val bodyFields = shownFields.filter { it.kind == FitnessFields.Kind.BODY }
             if (bodyFields.isNotEmpty()) {

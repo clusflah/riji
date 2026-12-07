@@ -164,7 +164,7 @@ fun RecordEditScreen(id: String?, onBack: () -> Unit, initialPrivate: Boolean = 
             }
             TextButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("＋ 添加照片（一次最多 9 张）") }
 
-            OutlinedTextField(value = note, onValueChange = { note = it.take(300) }, label = { Text("备注（选填，比如花费、医保报销）") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = note, onValueChange = { note = it.take(300) }, label = { Text("备注（选填，比如花费、医保报销）") }, minLines = 3, modifier = Modifier.fillMaxWidth())
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (existing != null) {
                 OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) { Text("删除这条就医记录", color = MaterialTheme.colorScheme.error) }
