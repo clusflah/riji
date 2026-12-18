@@ -43,10 +43,11 @@ object MedActions {
      */
     private suspend fun resched(app: Context) = MedScheduler.rescheduleSafe(app)
 
-    /** 在 App 里记了这一次：通知栏上还挂着的那条收掉，没处理的再提醒也取消 */
+    /** 在 App 里记了这一次：通知栏上还挂着的那条收掉，没处理的再提醒和稍后提醒也取消 */
     private fun settle(app: Context, medId: String, date: String, time: String) {
         val nid = MedScheduler.notifId(MedLogic.doseKey(medId, date, time))
         MedNag.cancel(app, nid)
+        MedSnooze.cancel(app, nid)
         app.getSystemService(NotificationManager::class.java).cancel(nid)
     }
 
@@ -143,16 +144,22 @@ object MedNotify {
             .putExtra("li_open", "med"),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    /** 到点吃药：带“已服用 / 跳过 / 10 分钟后”三个按钮；round > 0 是没处理之后的第几次再提醒 */
+    /** 到点吃药：带“已服用 / 跳过 / 稍后提醒”三个按钮（点“稍后提醒”弹窗选 10 分钟后或 1 小时后）；round > 0 是没处理之后的第几次再提醒 */
     fun dose(ctx: Context, notifId: Int, medId: String, name: String, dosage: String, date: String, time: String, amount: Double, unit: String, round: Int = 0) {
         ensureChannel(ctx)
         if (!allowed(ctx)) return
-        fun action(act: String, code: Int): PendingIntent {
-            val i = Intent(ctx, MedReceiver::class.java).setAction(act)
-                .putExtra("nid", notifId).putExtra("medId", medId).putExtra("name", name).putExtra("dosage", dosage)
-                .putExtra("date", date).putExtra("time", time).putExtra("amount", amount).putExtra("unit", unit)
-            return PendingIntent.getBroadcast(ctx, notifId * 4 + code, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        }
+        fun extras(i: Intent) = i
+            .putExtra("nid", notifId).putExtra("medId", medId).putExtra("name", name).putExtra("dosage", dosage)
+            .putExtra("date", date).putExtra("time", time).putExtra("amount", amount).putExtra("unit", unit)
+        fun action(act: String, code: Int): PendingIntent =
+            PendingIntent.getBroadcast(ctx, notifId * 4 + code, extras(Intent(ctx, MedReceiver::class.java).setAction(act)),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        // 安卓通知最多只能显示 3 个按钮，点“稍后提醒”直接拉起轻量透明弹窗选延迟时长（安卓 12+ 禁止从广播跳界面）
+        val snoozePi = PendingIntent.getActivity(
+            ctx, notifId * 4 + 3,
+            extras(Intent(ctx, MedSnoozeActivity::class.java)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
         val ring = medId in Prefs.medRingIds(ctx)
         val head = if (round > 0) "💊 还没吃药" else "💊 该吃药了"
         val n = NotificationCompat.Builder(ctx, if (ring) CHANNEL_RING else CHANNEL)
@@ -165,7 +172,7 @@ object MedNotify {
             .setContentIntent(openApp(ctx))
             .addAction(0, "已服用", action(MedReceiver.ACTION_TAKE, 1))
             .addAction(0, "跳过", action(MedReceiver.ACTION_SKIP, 2))
-            .addAction(0, "10 分钟后", action(MedReceiver.ACTION_SNOOZE, 3))
+            .addAction(0, "稍后提醒", snoozePi)
             .apply { if (ring) setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), AudioManager.STREAM_ALARM) }   // 安卓 8 以下没有渠道，铃声设在通知上
             .build()
         // 响铃的药：铃声一直重复，直到点了按钮或把通知划掉
@@ -309,7 +316,7 @@ object MedScheduler {
 
 /**
  * 吃药通知弹出来以后没处理（没点已服用 / 跳过，划掉了、没看到）：隔一段时间再提醒一次，最多几次（设置 → 通知）。
- * 用“稍后提醒”同一套记录，手机重启后也会排回来；记了已服用 / 跳过、点了“10 分钟后”就取消。
+ * 用“稍后提醒”同一套记录，手机重启后也会排回来；记了已服用 / 跳过、点了“稍后提醒”就取消。
  */
 object MedNag {
     private const val BASE = 38000
@@ -335,7 +342,44 @@ object MedNag {
     }
 }
 
-/** 到点弹通知；处理通知上的“已服用 / 跳过 / 10 分钟后” */
+/**
+ * 吃药通知点“稍后提醒”后排出来的那一次（10 分钟后 / 1 小时后）：
+ * 取消原通知和没处理的再提醒，记在 Delivery 里手机重启也不丢；还没到点就在 App 里记了服药的话，一起取消。
+ */
+object MedSnooze {
+    private const val BASE = 34000
+    val OPTIONS = listOf(10 to "10 分钟后", 60 to "1 小时后")
+
+    private fun code(nid: Int) = BASE + Math.floorMod(nid, 1000)
+
+    fun schedule(ctx: Context, src: Intent, minutes: Int) {
+        val app = ctx.applicationContext
+        val nid = src.getIntExtra("nid", 0)
+        MedNag.cancel(app, nid)
+        app.getSystemService(NotificationManager::class.java).cancel(nid)
+        val i = Intent(app, MedReceiver::class.java).setAction(MedReceiver.ACTION_SHOW)
+            .putExtra("nid", nid)
+            .putExtra("medId", src.getStringExtra("medId"))
+            .putExtra("name", src.getStringExtra("name") ?: "")
+            .putExtra("dosage", src.getStringExtra("dosage") ?: "")
+            .putExtra("date", src.getStringExtra("date"))
+            .putExtra("time", src.getStringExtra("time"))
+            .putExtra("amount", src.getDoubleExtra("amount", 1.0))
+            .putExtra("unit", src.getStringExtra("unit") ?: "")
+        // 记下来，重启手机后也会重新排上
+        Delivery.snooze(app, code(nid), i, System.currentTimeMillis() + minutes * 60_000L)
+    }
+
+    fun cancel(ctx: Context, nid: Int) {
+        val app = ctx.applicationContext
+        val am = app.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        am.cancel(PendingIntent.getBroadcast(app, code(nid), Intent(app, MedReceiver::class.java).setAction(MedReceiver.ACTION_SHOW),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+        Delivery.forgetSnooze(app, code(nid))
+    }
+}
+
+/** 到点弹通知；处理通知上的“已服用 / 跳过”（以及兼容旧版通知的“稍后提醒”广播） */
 class MedReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_SHOW = "app.birthdayreminder.MED_SHOW"
@@ -344,7 +388,6 @@ class MedReceiver : BroadcastReceiver() {
         const val ACTION_SNOOZE = "app.birthdayreminder.MED_SNOOZE"
         const val ACTION_FOLLOWUP = "app.birthdayreminder.MED_FOLLOWUP"
         const val ACTION_NAG = "app.birthdayreminder.MED_NAG"
-        private const val SNOOZE_BASE = 34000
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -370,8 +413,16 @@ class MedReceiver : BroadcastReceiver() {
                     try {
                         // 补发的和原来那次都到了，只弹一次
                         if (Delivery.claim(app, MedScheduler.GROUP, intent)) {
-                            MedNotify.dose(app, nid, medId, name, dosage, date, time, amount, unit)
-                            MedNag.schedule(app, intent, 1)
+                            // 稍后提醒（尤其是 1 小时后）还没到点时，可能已经在 App 里记了服药，或者药删了、停用了
+                            val dao = AppDatabase.get(app).medDao()
+                            val med = dao.getMed(medId)
+                            val logged = dao.getLogs().any { it.id == MedLogic.doseKey(medId, date, time) }
+                            if (med != null && med.active && !logged) {
+                                val shownName = MedNotify.shownName(med)
+                                val shownDosage = if (med.isPrivate) "" else med.dosage
+                                MedNotify.dose(app, nid, medId, shownName, shownDosage, date, time, amount, unit)
+                                MedNag.schedule(app, Intent(intent).putExtra("name", shownName).putExtra("dosage", shownDosage), 1)
+                            }
                         }
                         MedScheduler.rescheduleNow(app)
                     } catch (e: Exception) { } finally { pending.finish() }
@@ -395,15 +446,13 @@ class MedReceiver : BroadcastReceiver() {
                 }
             }
             ACTION_SNOOZE -> {
-                // 点了“10 分钟后”：原来的再提醒取消，10 分钟后弹出时重新开始算
-                MedNag.cancel(app, nid)
-                app.getSystemService(NotificationManager::class.java).cancel(nid)
-                val i = Intent(app, MedReceiver::class.java).setAction(ACTION_SHOW).putExtras(intent)
-                // 记下来，重启手机后也会重新排上
-                Delivery.snooze(app, SNOOZE_BASE + (nid % 1000), i, System.currentTimeMillis() + 10 * 60_000L)
+                // 兼容升级前已经弹出的旧通知（点旧的“10 分钟后”按钮仍然生效）
+                val minutes = intent.getIntExtra("minutes", 10).coerceAtLeast(1)
+                MedSnooze.schedule(app, intent, minutes)
             }
             ACTION_TAKE, ACTION_SKIP -> {
                 MedNag.cancel(app, nid)
+                MedSnooze.cancel(app, nid)
                 app.getSystemService(NotificationManager::class.java).cancel(nid)
                 val pending = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
