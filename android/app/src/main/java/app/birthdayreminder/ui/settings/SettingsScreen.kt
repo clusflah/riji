@@ -393,9 +393,10 @@ fun SettingsScreen(onBack: () -> Unit, initialSub: String = "") {
                 var wifi by remember { mutableStateOf(CloudConfig.wifiOnly(ctx)) }
                 var charging by remember { mutableStateOf(CloudConfig.chargingOnly(ctx)) }
                 var keep by remember { mutableStateOf(CloudConfig.keep(ctx)) }
+                var backupPwd by remember { mutableStateOf(CloudConfig.backupPassword(ctx)) }
                 var busy by remember { mutableStateOf(false) }
                 val signedIn = remember(odVer) { OneDriveAuth.signedIn(ctx) }
-                Text("每次在后台生成一份完整备份（数据、设置、Key、图片、附件、铃声）上传到云盘，云盘上只保留最新几份。",
+                Text("每次在后台生成一份备份（日记、提醒、图片、附件、铃声，不含敏感 API Key）上传到云盘。强烈建议设置下方加密口令进行 AES-256-GCM 端到端加密。",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     listOf("off" to "关闭", "onedrive" to "OneDrive", "baidu" to "百度网盘", "webdav" to "WebDAV").forEach { (v, l) ->
@@ -450,6 +451,15 @@ fun SettingsScreen(onBack: () -> Unit, initialSub: String = "") {
                     }
                     SwitchRow("仅 Wi-Fi", "不用手机流量上传", wifi) { wifi = it; CloudConfig.setWifiOnly(ctx, it); CloudSync.schedule(ctx) }
                     SwitchRow("仅充电时", "插着充电器时才上传", charging) { charging = it; CloudConfig.setChargingOnly(ctx, it); CloudSync.schedule(ctx) }
+                    OutlinedTextField(
+                        value = backupPwd,
+                        onValueChange = { backupPwd = it; CloudConfig.setBackupPassword(ctx, it) },
+                        label = { Text("备份加密口令（强烈推荐，AES-256 加密）") },
+                        supportingText = { Text(if (backupPwd.isBlank()) "未设置时将以明文 ZIP 上传；设置后换机恢复需输入同一口令" else "已开启端到端加密上传，请妥善记住此口令") },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Text("云盘上保留", style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CloudPlan.KEEP_OPTIONS.forEach { n -> FilterChip(selected = keep == n, onClick = { keep = n; CloudConfig.setKeep(ctx, n) }, label = { Text("最新 $n 份") }) }

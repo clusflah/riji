@@ -16,6 +16,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import app.birthdayreminder.data.BackupCrypto
 import app.birthdayreminder.data.BackupRunner
 import app.birthdayreminder.domain.CloudFile
 import app.birthdayreminder.domain.CloudPlan
@@ -72,8 +73,16 @@ object CloudSync {
         val dir = File(app.cacheDir, "cloud_upload").apply { deleteRecursively(); mkdirs() }
         val name = CloudPlan.fileName(System.currentTimeMillis(), ZoneId.systemDefault())
         val f = File(dir, name)
+        val plainTmp = File(dir, "plain_staging.zip")
         try {
-            f.outputStream().use { BackupRunner.writeArchive(app, it) }
+            val pwd = CloudConfig.backupPassword(app)
+            if (pwd.isNotBlank()) {
+                plainTmp.outputStream().use { BackupRunner.writeArchive(app, it) }
+                f.outputStream().buffered().use { BackupCrypto.encryptFileToStream(plainTmp, pwd, it) }
+                plainTmp.delete()
+            } else {
+                f.outputStream().use { BackupRunner.writeArchive(app, it) }
+            }
             st.upload(f, name)
             try { CloudPlan.toDelete(st.list(), CloudConfig.keep(app)).forEach { st.delete(it) } } catch (e: Exception) { }
             CloudConfig.setResult(app, null)
@@ -94,7 +103,8 @@ object CloudSync {
     /** 下载一份备份到临时文件，之后交给和本地恢复一样的流程 */
     suspend fun download(ctx: Context, name: String): File = withContext(Dispatchers.IO) {
         val st = storage(ctx) ?: throw CloudException("云盘还没有设置好")
-        val f = File(File(ctx.cacheDir, "cloud_download").apply { deleteRecursively(); mkdirs() }, name)
+        val safeName = File(name).name.ifBlank { "cloud_backup.zip" }
+        val f = File(File(ctx.cacheDir, "cloud_download").apply { deleteRecursively(); mkdirs() }, safeName)
         st.download(name, f)
         f
     }

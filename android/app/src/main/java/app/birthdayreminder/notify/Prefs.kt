@@ -15,17 +15,23 @@ object Prefs {
 
     /** 高德地图 Web端(JS API) Key，日记加位置时用。和旧版共用同一个 Key/安全密钥即可，不用重新申请。 */
     fun amapKey(ctx: Context): String =
-        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("amapKey", "") ?: ""
+        app.birthdayreminder.data.BackupCrypto.decryptLocalSecret(
+            ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("amapKey", "")
+        )
 
     fun setAmapKey(ctx: Context, value: String) {
-        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("amapKey", value).apply()
+        val enc = if (value.isEmpty()) "" else app.birthdayreminder.data.BackupCrypto.encryptLocalSecret(value)
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("amapKey", enc).apply()
     }
 
     fun amapSecCode(ctx: Context): String =
-        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("amapSecCode", "") ?: ""
+        app.birthdayreminder.data.BackupCrypto.decryptLocalSecret(
+            ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("amapSecCode", "")
+        )
 
     fun setAmapSecCode(ctx: Context, value: String) {
-        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("amapSecCode", value).apply()
+        val enc = if (value.isEmpty()) "" else app.birthdayreminder.data.BackupCrypto.encryptLocalSecret(value)
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("amapSecCode", enc).apply()
     }
 
     // ---------------- AI 助手设置（Key、模型、接口地址都只保存在本机） ----------------
@@ -39,10 +45,14 @@ object Prefs {
     }
 
     fun aiKey(ctx: Context, provider: String): String =
-        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("aiKey_$provider", "") ?: ""
+        app.birthdayreminder.data.BackupCrypto.decryptLocalSecret(
+            ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("aiKey_$provider", "")
+        )
 
     fun setAiKey(ctx: Context, provider: String, v: String) {
-        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("aiKey_$provider", v.trim()).apply()
+        val clean = v.trim()
+        val enc = if (clean.isEmpty()) "" else app.birthdayreminder.data.BackupCrypto.encryptLocalSecret(clean)
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("aiKey_$provider", enc).apply()
     }
 
     fun aiModel(ctx: Context, provider: String, default: String): String =
@@ -95,8 +105,15 @@ object Prefs {
             else -> if (app.birthdayreminder.ai.SpeechConfig.configured(ctx)) "service" else "system"
         }
     fun setVoiceEngine(ctx: Context, v: String) { ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("voiceEngine", v).apply() }
-    fun azureSpeechKey(ctx: Context): String = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("azureSpeechKey", "") ?: ""
-    fun setAzureSpeechKey(ctx: Context, v: String) { ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("azureSpeechKey", v.trim()).apply() }
+    fun azureSpeechKey(ctx: Context): String =
+        app.birthdayreminder.data.BackupCrypto.decryptLocalSecret(
+            ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("azureSpeechKey", "")
+        )
+    fun setAzureSpeechKey(ctx: Context, v: String) {
+        val clean = v.trim()
+        val enc = if (clean.isEmpty()) "" else app.birthdayreminder.data.BackupCrypto.encryptLocalSecret(clean)
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("azureSpeechKey", enc).apply()
+    }
     fun azureSpeechRegion(ctx: Context): String = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("azureSpeechRegion", "") ?: ""
     fun setAzureSpeechRegion(ctx: Context, v: String) { ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("azureSpeechRegion", v.trim()).apply() }
 
@@ -118,8 +135,15 @@ object Prefs {
                 else -> "azure"
             }
     fun setSpeechProvider(ctx: Context, v: String) { ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("speechProvider", v).apply() }
-    fun googleSpeechKey(ctx: Context): String = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("googleSpeechKey", "") ?: ""
-    fun setGoogleSpeechKey(ctx: Context, v: String) { ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("googleSpeechKey", v.trim()).apply() }
+    fun googleSpeechKey(ctx: Context): String =
+        app.birthdayreminder.data.BackupCrypto.decryptLocalSecret(
+            ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("googleSpeechKey", "")
+        )
+    fun setGoogleSpeechKey(ctx: Context, v: String) {
+        val clean = v.trim()
+        val enc = if (clean.isEmpty()) "" else app.birthdayreminder.data.BackupCrypto.encryptLocalSecret(clean)
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("googleSpeechKey", enc).apply()
+    }
     fun ttsVoiceGemini(ctx: Context): String = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("ttsVoiceGemini", "Kore") ?: "Kore"
     fun setTtsVoiceGemini(ctx: Context, v: String) { ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("ttsVoiceGemini", v).apply() }
     fun ttsVoiceGoogle(ctx: Context): String = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("ttsVoiceGoogle", "cmn-CN-Wavenet-A") ?: "cmn-CN-Wavenet-A"

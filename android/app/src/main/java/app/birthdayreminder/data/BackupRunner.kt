@@ -3,10 +3,12 @@ package app.birthdayreminder.data
 import java.util.zip.ZipOutputStream
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipEntry
+import java.io.InputStream
 import java.io.OutputStream
 import java.io.BufferedOutputStream
 import java.io.BufferedInputStream
 import app.birthdayreminder.ui.common.ModuleStore
+import app.birthdayreminder.cloud.CloudConfig
 import app.birthdayreminder.domain.BackupArchive
 import app.birthdayreminder.notify.Prefs
 import app.birthdayreminder.notify.CycleScheduler
@@ -62,8 +64,11 @@ object BackupRunner {
 
     /** 偏好设置文件（AI / 语音 / 高德的 Key、功能开关、生理期设置等都在这里） */
     private const val PREFS_FILE = "li_native_prefs"
-    /** 跟这台手机绑定的设置不备份（自动备份文件夹的授权换手机就失效了） */
-    private val SKIP_PREFS = listOf("autoBackupDir", "lastAutoBackup", "autoBackupError", "relIntro", "relDismissed")   // 提醒检查的引导和提示只跟这台手机有关
+    /** 跟这台手机绑定以及敏感 API Key（不随明文备份离开手机） */
+    private val SKIP_PREFS = listOf(
+        "autoBackupDir", "lastAutoBackup", "autoBackupError", "relIntro", "relDismissed",
+        "amapKey", "amapSecCode", "aiKey_", "azureSpeechKey", "googleSpeechKey"
+    )
 
     /** 写备份压缩包：backup.json + 图片、附件、自定义铃声文件 */
     suspend fun writeArchive(ctx: Context, out: OutputStream) = withContext(Dispatchers.IO) {
@@ -116,38 +121,66 @@ object BackupRunner {
         val app = ctx.applicationContext
         val stage = File(app.cacheDir, "restore_staging").apply { deleteRecursively() }
         staged = null
+        val decTmp = File(app.cacheDir, "restore_decrypted.tmp").apply { delete() }
+        var decryptError: String? = null
         val text = try {
             app.contentResolver.openInputStream(uri)?.use { raw ->
-                val input = BufferedInputStream(raw)
-                input.mark(4)
-                val head = ByteArray(2); val n = input.read(head)
-                input.reset()
-                if (n == 2 && BackupArchive.isZip(head)) {
-                    var json: String? = null
-                    var total = 0L
-                    ZipInputStream(input).use { zip ->
-                        while (true) {
-                            val e = zip.nextEntry ?: break
-                            if (e.isDirectory) continue
-                            if (e.name == BackupArchive.JSON_ENTRY) { json = zip.readBytes().toString(Charsets.UTF_8); continue }
-                            val rel = BackupArchive.safePath(e.name) ?: continue          // 只认图片 / 附件 / 铃声文件夹，防止写到别处
-                            val dest = File(stage, rel).apply { parentFile?.mkdirs() }
-                            dest.outputStream().use { o ->
-                                val buf = ByteArray(64 * 1024)
-                                while (true) {
-                                    val r = zip.read(buf); if (r < 0) break
-                                    total += r
-                                    if (total > MAX_RESTORE_BYTES) throw IllegalStateException("备份太大")
-                                    o.write(buf, 0, r)
+                val buffered = BufferedInputStream(raw)
+                buffered.mark(16)
+                val probe = ByteArray(8)
+                val probeLen = buffered.read(probe)
+                buffered.reset()
+
+                val plainStream: InputStream = if (BackupCrypto.isEncryptedHeader(probe, probeLen)) {
+                    val pwd = CloudConfig.backupPassword(app)
+                    if (pwd.isBlank()) {
+                        decryptError = "此备份已加密，请先在「云盘备份」设置中填写正确的备份加密口令"
+                        return@use null
+                    }
+                    try {
+                        BackupCrypto.decryptStreamToFile(buffered, pwd, decTmp, MAX_RESTORE_BYTES)
+                        decTmp.inputStream()
+                    } catch (e: Exception) {
+                        decryptError = "备份解密失败：口令不正确或文件已损坏"
+                        return@use null
+                    }
+                } else {
+                    buffered
+                }
+
+                plainStream.use { ps ->
+                    val input = if (ps is BufferedInputStream) ps else BufferedInputStream(ps)
+                    input.mark(4)
+                    val head = ByteArray(2); val n = input.read(head)
+                    input.reset()
+                    if (n == 2 && BackupArchive.isZip(head)) {
+                        var json: String? = null
+                        var total = 0L
+                        ZipInputStream(input).use { zip ->
+                            while (true) {
+                                val e = zip.nextEntry ?: break
+                                if (e.isDirectory) continue
+                                if (e.name == BackupArchive.JSON_ENTRY) { json = zip.readBytes().toString(Charsets.UTF_8); continue }
+                                val rel = BackupArchive.safePath(e.name) ?: continue          // 只认图片 / 附件 / 铃声文件夹，防止写到别处
+                                val dest = File(stage, rel).apply { parentFile?.mkdirs() }
+                                dest.outputStream().use { o ->
+                                    val buf = ByteArray(64 * 1024)
+                                    while (true) {
+                                        val r = zip.read(buf); if (r < 0) break
+                                        total += r
+                                        if (total > MAX_RESTORE_BYTES) throw IllegalStateException("备份太大")
+                                        o.write(buf, 0, r)
+                                    }
                                 }
                             }
                         }
-                    }
-                    if (json != null) staged = stage
-                    json
-                } else input.bufferedReader(Charsets.UTF_8).readText()
+                        if (json != null) staged = stage
+                        json
+                    } else input.bufferedReader(Charsets.UTF_8).readText()
+                }
             }
-        } catch (e: Exception) { null } ?: return@withContext ReadResult.Fail("读取文件失败")
+        } catch (e: Exception) { null } finally { decTmp.delete() }
+        if (text == null) return@withContext ReadResult.Fail(decryptError ?: "读取文件失败")
         BackupCodec.parse(text)?.let { ReadResult.Ok(it) } ?: ReadResult.Fail("这不是有效的备份文件")
     }
 

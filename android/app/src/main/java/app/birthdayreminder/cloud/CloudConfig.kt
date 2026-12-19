@@ -86,6 +86,15 @@ object CloudConfig {
         .putString("davUrl", url.trim()).putString("davUser", user.trim()).putString("davPass", encrypt(pass))
         .putString("davFolder", folder.trim().ifEmpty { "日迹备份" }).apply()
 
+    // ---- 备份加密口令（AES-256-GCM 端到端加密云盘备份，密钥本身由系统密钥库保护）----
+    fun backupPassword(ctx: Context): String = decrypt(sp(ctx).getString("backupPwd", null)) ?: ""
+    fun setBackupPassword(ctx: Context, v: String) {
+        val clean = v.trim()
+        val e = sp(ctx).edit()
+        if (clean.isEmpty()) e.remove("backupPwd") else e.putString("backupPwd", encrypt(clean))
+        e.apply()
+    }
+
     // ---- 上次结果 ----
     fun lastAt(ctx: Context) = sp(ctx).getLong("lastAt", 0L)
     fun lastError(ctx: Context) = sp(ctx).getString("lastErr", "") ?: ""

@@ -169,9 +169,8 @@ class AppUpdater(
                 } finally {
                     conn.disconnect()
                 }
-                // 核对包名：下错了（别的 App、别的版本线）就不装
-                val info = activity.packageManager.getPackageArchiveInfo(file.path, 0)
-                if (info?.packageName != activity.packageName) throw IllegalStateException("安装包不是这个 App 的（${info?.packageName ?: "无法读取"}）")
+                // 核对包名与签名证书一致：防止下载错误版本或中间人篡改 APK
+                verifyApkMatchesInstalled(activity, file)
                 file
             }
             main.post {
@@ -217,6 +216,42 @@ class AppUpdater(
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             })
         }.onFailure { Toast.makeText(activity, "无法打开安装程序：${it.message}", Toast.LENGTH_LONG).show() }
+    }
+
+    private fun verifyApkMatchesInstalled(activity: Activity, file: File) {
+        val pm = activity.packageManager
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            @Suppress("DEPRECATION")
+            android.content.pm.PackageManager.GET_SIGNATURES
+        }
+        val archiveInfo = pm.getPackageArchiveInfo(file.path, flags)
+            ?: throw IllegalStateException("安装包无法解析或已损坏")
+        if (archiveInfo.packageName != activity.packageName) {
+            throw IllegalStateException("安装包不是这个 App 的（${archiveInfo.packageName}）")
+        }
+        val installedInfo = pm.getPackageInfo(activity.packageName, flags)
+        val installedDigests = extractCertDigests(installedInfo)
+        val archiveDigests = extractCertDigests(archiveInfo)
+        if (installedDigests.isEmpty() || archiveDigests.isEmpty() || installedDigests.intersect(archiveDigests).isEmpty()) {
+            throw IllegalStateException("安装包签名与当前应用不一致，已拒绝安装")
+        }
+    }
+
+    private fun extractCertDigests(info: android.content.pm.PackageInfo): Set<String> {
+        val sigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val si = info.signingInfo ?: return emptySet()
+            if (si.hasMultipleSigners()) si.apkContentsSigners else si.signingCertificateHistory
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures
+        } ?: return emptySet()
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        return sigs.map { sig ->
+            md.reset()
+            md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
+        }.toSet()
     }
 
     private fun openPage(activity: Activity, url: String) {

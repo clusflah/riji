@@ -269,7 +269,20 @@ private fun AmapWebView(
             WebView(ctx).apply {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
-                webViewClient = WebViewClient()
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView?,
+                        request: android.webkit.WebResourceRequest?
+                    ): Boolean {
+                        // 禁止在挂载了 JavascriptInterface 的地图 WebView 内跳转到外部网页
+                        return true
+                    }
+
+                    @Deprecated("Deprecated in Java")
+                    override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean = true
+                }
                 // 网页里的 JS 是在别的线程回调过来的，统一切回主线程再改界面状态
                 addJavascriptInterface(object {
                     @JavascriptInterface
