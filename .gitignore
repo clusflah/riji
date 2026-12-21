@@ -28,3 +28,10 @@ keystore.properties
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Muse 云端桥接（Node / Wrangler 本机依赖与密钥）
+muse-bridge/node_modules/
+muse-bridge/.wrangler/
+muse-bridge/.dev.vars
+muse-bridge/.env*
+muse-bridge/wrangler.local.jsonc

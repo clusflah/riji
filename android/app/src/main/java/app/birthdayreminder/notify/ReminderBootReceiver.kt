@@ -11,6 +11,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import app.birthdayreminder.AlarmEngine
+import app.birthdayreminder.muse.MuseSync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -93,7 +94,10 @@ class UpkeepJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         val app = applicationContext
         CoroutineScope(Dispatchers.IO).launch {
-            try { Upkeep.catchUp(app) } finally { jobFinished(params, false) }
+            try {
+                try { MuseSync.syncIfConfigured(app) } catch (e: Exception) { }
+                Upkeep.catchUp(app)
+            } finally { jobFinished(params, false) }
         }
         return true
     }

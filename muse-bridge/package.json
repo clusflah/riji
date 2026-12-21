@@ -1,0 +1,19 @@
+{
+  "name": "riji-muse-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "日迹 (riji) 与 Meta Muse 的 Cloudflare Workers + D1 远程 MCP 桥接与双向同步服务",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "types": "wrangler types --env-file .dev.vars.example",
+    "check": "tsc --noEmit",
+    "db:migrate:local": "wrangler d1 migrations apply riji-muse --local",
+    "db:migrate:remote": "wrangler d1 migrations apply riji-muse --remote"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "wrangler": "^4.20.0"
+  }
+}

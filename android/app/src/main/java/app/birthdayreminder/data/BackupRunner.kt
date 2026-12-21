@@ -9,6 +9,7 @@ import java.io.BufferedOutputStream
 import java.io.BufferedInputStream
 import app.birthdayreminder.ui.common.ModuleStore
 import app.birthdayreminder.cloud.CloudConfig
+import app.birthdayreminder.muse.MuseSync
 import app.birthdayreminder.domain.BackupArchive
 import app.birthdayreminder.notify.Prefs
 import app.birthdayreminder.notify.CycleScheduler
@@ -67,7 +68,8 @@ object BackupRunner {
     /** 跟这台手机绑定以及敏感 API Key（不随明文备份离开手机） */
     private val SKIP_PREFS = listOf(
         "autoBackupDir", "lastAutoBackup", "autoBackupError", "relIntro", "relDismissed",
-        "amapKey", "amapSecCode", "aiKey_", "azureSpeechKey", "googleSpeechKey"
+        "amapKey", "amapSecCode", "aiKey_", "azureSpeechKey", "googleSpeechKey",
+        "museBridgeToken", "museLastSeq", "museLastAt", "museLastError", "museLastSummary"
     )
 
     /** 写备份压缩包：backup.json + 图片、附件、自定义铃声文件 */
@@ -287,6 +289,7 @@ object BackupRunner {
         }
 
         SettingsStore.update(app) { BackupCodec.applySettings(it, data.settings) }
+        MuseSync.clearBaseline(app)
         ReminderScheduler.reschedule(app)
         AlarmEngine.sync(app)
         // 小组件会自己跟着数据变化刷新

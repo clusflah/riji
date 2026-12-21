@@ -10,6 +10,8 @@ import app.birthdayreminder.cloud.WebDavStorage
 import app.birthdayreminder.cloud.OneDriveAuth
 import app.birthdayreminder.cloud.CloudSync
 import app.birthdayreminder.cloud.CloudConfig
+import app.birthdayreminder.muse.MuseConfig
+import app.birthdayreminder.muse.MuseSync
 import app.birthdayreminder.ui.common.applyRefreshRate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -244,6 +246,24 @@ fun SettingsScreen(onBack: () -> Unit, initialSub: String = "") {
                     }
                     NavRow("backup", "云盘备份", cloudSummary,
                         summaryColor = if (CloudConfig.provider(ctx) != "off" && CloudConfig.lastError(ctx).isNotBlank()) MaterialTheme.colorScheme.error else null) { sub = "云盘备份" }
+                    val museVer by MuseSync.version
+                    val museSummary = remember(museVer, sub) {
+                        val cfg = MuseConfig.configured(ctx)
+                        val err = MuseConfig.lastError(ctx)
+                        val at = MuseConfig.lastAt(ctx)
+                        when {
+                            !cfg -> "在 Meta Muse 中编辑记录与接收提醒"
+                            err.isNotBlank() -> "上次同步失败"
+                            at > 0 -> (if (MuseConfig.autoSync(ctx)) "自动同步" else "手动同步") +
+                                " · 上次 " + SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(at))
+                            else -> "已填写，待同步"
+                        }
+                    }
+                    val museHasErr = remember(museVer, sub) {
+                        MuseConfig.configured(ctx) && MuseConfig.lastError(ctx).isNotBlank()
+                    }
+                    NavRow("ai", "Muse 接入", museSummary,
+                        summaryColor = if (museHasErr) MaterialTheme.colorScheme.error else null) { sub = "Muse 接入" }
                     NavRow("holiday", "节假日数据", if (s.autoHoliday) "自动更新" else "手动更新", last = true) { sub = "节假日数据" }
                 }
                 NavGroup("高级设置") {
@@ -488,6 +508,9 @@ fun SettingsScreen(onBack: () -> Unit, initialSub: String = "") {
                 }
             }
 
+            if (sub == "Muse 接入") {
+                MuseSettingsSection(onMessage = { msg = it })
+            }
             if (sub == "节假日数据") CardGroup("节假日数据") {
                 SwitchRow("自动获取节假日更新", "联网时自动补全内置数据没有的年份（来自 holiday-cn）", s.autoHoliday) { on -> change { it.copy(autoHoliday = on) } }
                 OutlinedButton(enabled = !holBusy, onClick = {

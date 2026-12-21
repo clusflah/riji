@@ -1,6 +1,7 @@
 package app.birthdayreminder
 
 import app.birthdayreminder.cloud.CloudSync
+import app.birthdayreminder.muse.MuseSync
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -109,6 +110,8 @@ class MainActivityCompose : FragmentActivity() {
         super.onStart()
         // 打开 App 时：Health Connect 自动同步（开着、隔了 15 分钟以上才会真的去读）
         HealthAutoSync.onForeground(this)
+        // Muse 云端桥接：回到前台时增量同步一次（拉取你在 Meta Muse 里的编辑并重排闹钟/提醒）
+        MuseSync.onForeground(this)
         // 有些系统切到别的应用再回来会重置刷新率，回来时再设一次
         applyRefreshRate(this)
         if (PrivacySession.onForeground()) privacyKicked = true

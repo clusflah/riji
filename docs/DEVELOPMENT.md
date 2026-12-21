@@ -27,6 +27,7 @@ lunar/      农历换算（1900–2100）
 data/       Room 实体、DAO、数据库（含迁移）、节假日联网缓存、图片存储、备份落地
 ai/         五家服务商的请求/响应格式、工具定义与校验、对话记录、语音输入与朗读
 cloud/      云盘备份：OneDrive / 百度网盘登录授权、WebDAV、定时同步
+muse/       Meta Muse 云端桥接（配合仓库根目录 muse-bridge/ 的 Cloudflare Workers + D1 远程 MCP 服务双向增量同步）
 health/     Health Connect 读取与自动同步
 privacy/    隐私空间的解锁状态与验证
 notify/     通知（AlarmManager）、设置存取、开机重排

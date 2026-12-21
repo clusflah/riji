@@ -1,0 +1,37 @@
+{
+  // 日迹 (riji) <-> Meta Muse 远程 MCP 桥接服务配置
+  // 部署前：
+  // 1. npx wrangler d1 create riji-muse ，把输出的 database_id 填到下面
+  // 2. npx wrangler d1 migrations apply riji-muse --remote
+  // 3. npx wrangler secret put BRIDGE_TOKEN （填入日迹 App 里生成的访问密钥）
+  // 4. npx wrangler deploy
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "riji-muse-bridge",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // 如需绑定自己的自定义域名，可取消下面注释（或复制到 wrangler.local.jsonc 中使用）：
+  // "routes": [{ "pattern": "riji-muse.example.com", "custom_domain": true }],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  },
+  "vars": {
+    "DEFAULT_TIMEZONE": "Asia/Shanghai"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "riji-muse",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
