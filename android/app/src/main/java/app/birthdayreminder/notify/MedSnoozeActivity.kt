@@ -24,7 +24,7 @@ import app.birthdayreminder.ui.theme.LiTheme
 
 /**
  * 旧版（1.12.3/1.12.4）吃药通知点“稍后提醒”弹出的轻量选择弹窗：保留用于兼容升级前已留在通知栏的旧通知。
- * 新版吃药通知已改为自定义通知布局，四个按钮（已服用 / 10分后 / 1小时后 / 跳过）全部一键生效。
+ * 新版吃药通知改为原生三按钮（已服用 / 跳过 / 20分钟后）一键生效。
  */
 class MedSnoozeActivity : ComponentActivity() {
     private var currentIntent by mutableStateOf<Intent?>(null)

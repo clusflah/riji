@@ -63,13 +63,19 @@ class MedViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun get(id: String): Medication? = dao.getMed(id)
 
     fun save(m: Medication, onDone: () -> Unit) = viewModelScope.launch {
+        val old = dao.getMed(m.id)
         dao.upsertMed(m.copy(updatedAt = System.currentTimeMillis()))
+        if (!MedLogic.shouldRemind(m)) {
+            old?.let { MedActions.cancelForMed(getApplication(), it) }
+            MedActions.cancelForMed(getApplication(), m)
+        }
         MedScheduler.rescheduleSafe(getApplication())
         onDone()
     }
 
     /** 删除药品（服药记录保留，历史里还能看到） */
     fun delete(id: String, onDone: () -> Unit) = viewModelScope.launch {
+        dao.getMed(id)?.let { MedActions.cancelForMed(getApplication(), it) }
         dao.deleteMed(id)
         MedScheduler.rescheduleSafe(getApplication())
         onDone()

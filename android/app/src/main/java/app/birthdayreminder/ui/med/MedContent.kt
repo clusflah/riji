@@ -201,7 +201,14 @@ private fun MedsPage(vm: MedViewModel, today: LocalDate, onEdit: (String) -> Uni
             if (past != null && past >= 0) warn += "已过期" else if (past != null && past >= -30) warn += "${-past} 天后过期"
             CardListItem(
                 leadingContent = { TgAvatar(m.name) },
-                headlineContent = { Text(m.name + (if (!m.active) "（已停用）" else ""), color = if (m.active) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant) },
+                headlineContent = {
+                    val tag = when {
+                        !m.active -> "（已停药）"
+                        !plan.remind -> "（不提醒）"
+                        else -> ""
+                    }
+                    Text(m.name + tag, color = if (m.active) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant)
+                },
                 supportingContent = {
                     Column {
                         Text((if (m.dosage.isNotBlank()) m.dosage + " · " else "") + MedLogic.describe(plan, m.unit))

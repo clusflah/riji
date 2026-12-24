@@ -175,8 +175,14 @@ fun PrivacyScreen(
                         "眼睛 ${l.eye} · 鼻子 ${l.nose} · 咳嗽 ${l.cough}", l.note.ifBlank { null }) { onEditAllergy(l.date) }) }
                     alarms.forEach { al -> add(PItem(6, null, "alarm", al.time + if (al.label.isNotBlank()) "  " + al.label else "",
                         app.birthdayreminder.domain.AlarmTriggers.repeatText(al) + if (al.enabled) "" else " · 已关闭") { onEditAlarm(al.id) }) }
-                    meds.forEach { m -> add(PItem(TAB_MED, null, "med", m.name + if (m.dosage.isNotBlank()) " · " + m.dosage else "",
-                        if (m.active) "提醒中" else "已停用") { onEditMed(m.id) }) }
+                    meds.forEach { m ->
+                        val status = when {
+                            !m.active -> "已停药"
+                            app.birthdayreminder.domain.MedLogic.planFromJson(m.plan).remind -> "服用中 · 提醒"
+                            else -> "服用中 · 不提醒"
+                        }
+                        add(PItem(TAB_MED, null, "med", m.name + if (m.dosage.isNotBlank()) " · " + m.dosage else "", status) { onEditMed(m.id) })
+                    }
                     records.forEach { r -> add(PItem(TAB_MED, runCatching { LocalDate.parse(r.date) }.getOrNull(), "followup", r.illness,
                         app.birthdayreminder.domain.MedicalLogic.where(r).ifBlank { null }) { onEditRecord(r.id) }) }
                     // 生理期：“全部”里按天列出记了的日子，点开跳到生理期标签

@@ -155,6 +155,7 @@ export interface MedPlan {
   off: number;
   start: string;
   end: string | null;
+  remind: boolean;
 }
 
 export function planFromJson(raw: string): MedPlan {
@@ -174,6 +175,7 @@ export function planFromJson(raw: string): MedPlan {
       off: 7,
       start: "",
       end: null,
+      remind: true,
     };
   }
   const hmRe = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -208,6 +210,7 @@ export function planFromJson(raw: string): MedPlan {
     off: Math.min(365, Math.max(0, Number(m.off ?? 7) || 0)),
     start: typeof m.start === "string" ? m.start : "",
     end: typeof m.end === "string" && m.end.length > 0 ? m.end : null,
+    remind: m.remind !== false,
   };
 }
 
@@ -221,6 +224,7 @@ export function planToJson(p: MedPlan): string {
     off: p.off,
     start: p.start,
     end: p.end,
+    remind: p.remind,
   });
 }
 
@@ -373,7 +377,7 @@ export async function checkDueReminders(
 
   for (const med of meds) {
     const plan = planFromJson(med.plan);
-    if (medScheduledOn(plan, now.date)) {
+    if (plan.remind && medScheduledOn(plan, now.date)) {
       for (const dose of plan.times) {
         const doseKey = `${med.id}|${now.date}|${dose.time}`;
         if (loggedKeys.has(doseKey)) continue;

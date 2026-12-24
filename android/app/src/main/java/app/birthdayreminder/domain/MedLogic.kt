@@ -18,6 +18,7 @@ object MedLogic {
     /**
      * 服药计划。mode：
      *  daily 每天 / weekly 每周几（weekdays：1=周一 … 7=周日）/ every 每隔 every 天 / cycle 吃 on 天停 off 天
+     * remind：是否到点发通知提醒（false = 不提醒，但不等于停药，仍排入今天和统计）
      */
     data class MedPlan(
         val mode: String = "daily",
@@ -27,7 +28,8 @@ object MedLogic {
         val on: Int = 21,
         val off: Int = 7,
         val start: String = "",
-        val end: String? = null
+        val end: String? = null,
+        val remind: Boolean = true
     )
 
     val MODES = listOf("daily" to "每天", "weekly" to "每周几", "every" to "每隔几天", "cycle" to "吃几天停几天")
@@ -37,7 +39,8 @@ object MedLogic {
     // ---------------- 计划的保存 / 读取 ----------------
     fun planToJson(p: MedPlan): String = MiniJson.write(mapOf(
         "mode" to p.mode, "times" to p.times.map { mapOf("t" to it.time, "a" to it.amount) },
-        "weekdays" to p.weekdays.sorted(), "every" to p.every, "on" to p.on, "off" to p.off, "start" to p.start, "end" to p.end
+        "weekdays" to p.weekdays.sorted(), "every" to p.every, "on" to p.on, "off" to p.off, "start" to p.start, "end" to p.end,
+        "remind" to p.remind
     ))
 
     @Suppress("UNCHECKED_CAST")
@@ -54,7 +57,8 @@ object MedLogic {
             times = times.ifEmpty { listOf(MedTime("08:00")) },
             weekdays = (m["weekdays"] as? List<Any?>).orEmpty().mapNotNull { (it as? Number)?.toInt()?.takeIf { d -> d in 1..7 } }.toSet(),
             every = int("every", 2).coerceIn(1, 365), on = int("on", 21).coerceIn(1, 365), off = int("off", 7).coerceIn(0, 365),
-            start = (m["start"] as? String).orEmpty(), end = m["end"] as? String
+            start = (m["start"] as? String).orEmpty(), end = m["end"] as? String,
+            remind = m["remind"] != false
         )
     }
 
@@ -238,14 +242,18 @@ object MedLogic {
     // ---------------- 通知排程 ----------------
     data class Upcoming(val at: Long, val dose: Dose)
 
-    /** 接下来 hours 小时内、还没记录的每一次服药（排通知用），最多 max 条 */
+    /** 是否需要发到点服药提醒：正在服用且打开了到点提醒 */
+    fun shouldRemind(med: Medication): Boolean = med.active && planFromJson(med.plan).remind
+
+    /** 接下来 hours 小时内、还没记录且开启了提醒的每一次服药（排通知用），最多 max 条 */
     fun upcoming(meds: List<Medication>, logs: List<MedLog>, now: LocalDateTime, zone: ZoneId, hours: Long = 48, max: Int = 60): List<Upcoming> {
         val ids = logs.map { it.id }.toSet()
+        val remindMeds = meds.filter { shouldRemind(it) }
         val end = now.plusHours(hours)
         val out = ArrayList<Upcoming>()
         var d = now.toLocalDate()
         while (!d.isAfter(end.toLocalDate())) {
-            for (m in meds) for (dose in dosesOn(m, d)) {
+            for (m in remindMeds) for (dose in dosesOn(m, d)) {
                 val at = LocalDateTime.of(d, java.time.LocalTime.parse(dose.time))
                 if (at.isAfter(now) && !at.isAfter(end) && dose.key !in ids) out += Upcoming(at.atZone(zone).toInstant().toEpochMilli(), dose)
             }

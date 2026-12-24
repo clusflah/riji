@@ -14,12 +14,10 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.RingtoneManager
 import android.os.Build
-import android.widget.RemoteViews
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import app.birthdayreminder.MainActivityCompose
-import app.birthdayreminder.R
 import app.birthdayreminder.data.AppDatabase
 import app.birthdayreminder.data.MedLog
 import app.birthdayreminder.data.Medication
@@ -52,6 +50,16 @@ object MedActions {
         MedNag.cancel(app, nid)
         MedSnooze.cancel(app, nid)
         app.getSystemService(NotificationManager::class.java).cancel(nid)
+    }
+
+    /** 药品关掉提醒、停药或删除时，把今天和昨天还挂着的通知、再提醒和稍后提醒一并清掉 */
+    fun cancelForMed(ctx: Context, med: Medication) {
+        val app = ctx.applicationContext
+        val today = LocalDate.now()
+        val times = MedLogic.planFromJson(med.plan).times
+        for (d in listOf(today.minusDays(1), today)) {
+            for (t in times) settle(app, med.id, d.toString(), t.time)
+        }
     }
 
     suspend fun take(ctx: Context, medId: String, date: String, time: String, amount: Double, scheduled: Boolean = true) {
@@ -147,7 +155,7 @@ object MedNotify {
             .putExtra("li_open", "med"),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    /** 到点吃药：自定义通知放进“已服用 / 10分后 / 1小时后 / 跳过”四个一键按钮（收起态右侧也直接出“已服用”）；round > 0 是没处理之后的第几次再提醒 */
+    /** 到点吃药：原生通知提供“已服用 / 跳过 / 20分钟后”三个按钮；round > 0 是没处理之后的第几次再提醒 */
     fun dose(ctx: Context, notifId: Int, medId: String, name: String, dosage: String, date: String, time: String, amount: Double, unit: String, round: Int = 0) {
         ensureChannel(ctx)
         if (!allowed(ctx)) return
@@ -162,42 +170,24 @@ object MedNotify {
         }
         val takePi = action(MedReceiver.ACTION_TAKE, 1)
         val skipPi = action(MedReceiver.ACTION_SKIP, 2)
-        val snooze10Pi = action(MedReceiver.ACTION_SNOOZE, 3, minutes = 10)
-        val snooze60Pi = action(MedReceiver.ACTION_SNOOZE, 4, minutes = 60)
+        val snoozePi = action(MedReceiver.ACTION_SNOOZE, 3, minutes = MedSnooze.DEFAULT_MINUTES)
 
         val ring = medId in Prefs.medRingIds(ctx)
         val head = if (round > 0) "💊 还没吃药" else "💊 该吃药了"
         val title = if (name.isBlank()) head else "$head：$name"
         val text = "$time · " + (dosage.ifBlank { MedLogic.fmt(amount) + unit }) + (if (round > 0) " · 第 ${round + 1} 次提醒" else "")
 
-        // 安卓原生通知最多只能显示 3 个按钮，改用 DecoratedCustomViewStyle（保留系统通知外壳）把 4 个按钮全做成一键操作：
-        // 收起态限高 48dp，右侧直出“已服用”；展开态和悬浮横幅直接展示 4 个按钮
-        val collapsed = RemoteViews(ctx.packageName, R.layout.notif_med_collapsed).apply {
-            setTextViewText(R.id.med_notif_title, title)
-            setTextViewText(R.id.med_notif_text, text)
-            setOnClickPendingIntent(R.id.med_notif_btn_take, takePi)
-        }
-        val expanded = RemoteViews(ctx.packageName, R.layout.notif_med_expanded).apply {
-            setTextViewText(R.id.med_notif_title, title)
-            setTextViewText(R.id.med_notif_text, text)
-            setOnClickPendingIntent(R.id.med_notif_btn_take, takePi)
-            setOnClickPendingIntent(R.id.med_notif_btn_snooze_10, snooze10Pi)
-            setOnClickPendingIntent(R.id.med_notif_btn_snooze_60, snooze60Pi)
-            setOnClickPendingIntent(R.id.med_notif_btn_skip, skipPi)
-        }
-
         val n = NotificationCompat.Builder(ctx, if (ring) CHANNEL_RING else CHANNEL)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle(title)
             .setContentText(text)
-            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-            .setCustomContentView(collapsed)
-            .setCustomBigContentView(expanded)
-            .setCustomHeadsUpContentView(expanded)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .setContentIntent(openApp(ctx))
+            .addAction(0, "已服用", takePi)
+            .addAction(0, "跳过", skipPi)
+            .addAction(0, "20分钟后", snoozePi)
             .apply { if (ring) setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), AudioManager.STREAM_ALARM) }   // 安卓 8 以下没有渠道，铃声设在通知上
             .build()
         // 响铃的药：铃声一直重复，直到点了按钮或把通知划掉
@@ -368,12 +358,13 @@ object MedNag {
 }
 
 /**
- * 吃药通知点“稍后提醒”后排出来的那一次（10 分钟后 / 1 小时后）：
+ * 吃药通知点“20分钟后”排出来的那一次：
  * 取消原通知和没处理的再提醒，记在 Delivery 里手机重启也不丢；还没到点就在 App 里记了服药的话，一起取消。
  */
 object MedSnooze {
     private const val BASE = 34000
-    val OPTIONS = listOf(10 to "10 分钟后", 60 to "1 小时后")
+    const val DEFAULT_MINUTES = 20
+    val OPTIONS = listOf(DEFAULT_MINUTES to "20 分钟后")
 
     fun label(minutes: Int): String =
         OPTIONS.firstOrNull { it.first == minutes }?.second
@@ -408,7 +399,7 @@ object MedSnooze {
     }
 }
 
-/** 到点弹通知；处理通知上的“已服用 / 10分后 / 1小时后 / 跳过”一键按钮 */
+/** 到点弹通知；处理通知上的“已服用 / 跳过 / 20分钟后”三个按钮 */
 class MedReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_SHOW = "app.birthdayreminder.MED_SHOW"
@@ -442,11 +433,11 @@ class MedReceiver : BroadcastReceiver() {
                     try {
                         // 补发的和原来那次都到了，只弹一次
                         if (Delivery.claim(app, MedScheduler.GROUP, intent)) {
-                            // 稍后提醒（尤其是 1 小时后）还没到点时，可能已经在 App 里记了服药，或者药删了、停用了
+                            // 稍后提醒还没到点时，可能已经在 App 里记了服药，或者药删了、停药了、关掉提醒了
                             val dao = AppDatabase.get(app).medDao()
                             val med = dao.getMed(medId)
                             val logged = dao.getLogs().any { it.id == MedLogic.doseKey(medId, date, time) }
-                            if (med != null && med.active && !logged) {
+                            if (med != null && MedLogic.shouldRemind(med) && !logged) {
                                 val shownName = MedNotify.shownName(med)
                                 val shownDosage = if (med.isPrivate) "" else med.dosage
                                 MedNotify.dose(app, nid, medId, shownName, shownDosage, date, time, amount, unit)
@@ -462,11 +453,11 @@ class MedReceiver : BroadcastReceiver() {
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
                         Delivery.claim(app, MedScheduler.GROUP, intent)      // 只为划掉重启后要重排的记录
-                        // 这一次已经记了已服用 / 跳过，或者药删了、停用了：不再催
+                        // 这一次已经记了已服用 / 跳过，或者药删了、停药了、关掉提醒了：不再催
                         val dao = AppDatabase.get(app).medDao()
                         val med = dao.getMed(medId)
                         val logged = dao.getLogs().any { it.id == MedLogic.doseKey(medId, date, time) }
-                        if (med != null && med.active && !logged) {
+                        if (med != null && MedLogic.shouldRemind(med) && !logged) {
                             val round = intent.getIntExtra("round", 1)
                             MedNotify.dose(app, nid, medId, name, dosage, date, time, amount, unit, round)
                             MedNag.schedule(app, intent, round + 1)
@@ -475,7 +466,7 @@ class MedReceiver : BroadcastReceiver() {
                 }
             }
             ACTION_SNOOZE -> {
-                val minutes = intent.getIntExtra("minutes", 10).coerceAtLeast(1)
+                val minutes = intent.getIntExtra("minutes", MedSnooze.DEFAULT_MINUTES).coerceAtLeast(1)
                 MedSnooze.schedule(app, intent, minutes)
                 Toast.makeText(app, "已设为 ${MedSnooze.label(minutes)}再提醒", Toast.LENGTH_SHORT).show()
             }

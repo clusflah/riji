@@ -1069,7 +1069,8 @@ export function buildRijiMcpConfig(env: Env): StatelessMcpServerConfig {
           stock: { type: "number", nullable: true, description: "当前剩余库存数量，选填" },
           low_stock: { type: "number", nullable: true, description: "低于多少时提醒补药，选填" },
           expiry: { type: "string", nullable: true, description: "有效期至 YYYY-MM-DD，选填" },
-          active: { type: "boolean", description: "是否启用提醒，默认 true" },
+          active: { type: "boolean", description: "是否在用，默认 true（false 为停药）" },
+          remind: { type: "boolean", description: "是否到点提醒，默认 true（关闭仅不提醒，不等于停药）" },
           note: { type: "string", description: "备注（如饭后服用），选填" },
         },
       },
@@ -1123,6 +1124,7 @@ export function buildRijiMcpConfig(env: Env): StatelessMcpServerConfig {
                 ? null
                 : String(args.end_date)
               : prevPlan.end,
+          remind: optBool(args, "remind") ?? prevPlan.remind,
         };
 
         const nowMs = Date.now();

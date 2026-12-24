@@ -18,7 +18,7 @@ data class Medication(
     val unit: String = "片",          // 库存 / 用量的单位
     val lowStock: Double? = null,     // 低于多少提醒
     val expiry: String? = null,       // 有效期 yyyy-MM-dd
-    val active: Boolean = true,       // 停用后不再提醒
+    val active: Boolean = true,       // false = 已停药（不再排入今天也不再提醒，历史记录保留）
     val updatedAt: Long = System.currentTimeMillis(),
     val isPrivate: Boolean = false       // 私密：只在隐私空间里显示
 )

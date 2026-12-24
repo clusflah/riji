@@ -32,12 +32,4 @@
     <color name="wc_chip_work_bg">#FF2C323B</color>
     <color name="wc_chip_work_fg">#FFB7C1CF</color>
     <color name="wc_chip_work_dot">#FF6B7A90</color>
-
-    <!-- 吃药自定义通知按钮配色（深色系统通知栏） -->
-    <color name="med_notif_primary_bg">#FF4A90E2</color>
-    <color name="med_notif_primary_fg">#FFFFFFFF</color>
-    <color name="med_notif_secondary_bg">#1EFFFFFF</color>
-    <color name="med_notif_secondary_stroke">#26FFFFFF</color>
-    <color name="med_notif_secondary_fg">#FFE8EAED</color>
-    <color name="med_notif_muted_fg">#FFA0A6AE</color>
 </resources>

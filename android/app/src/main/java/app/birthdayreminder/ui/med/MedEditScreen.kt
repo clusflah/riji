@@ -78,6 +78,7 @@ fun MedEditScreen(id: String?, onBack: () -> Unit, initialPrivate: Boolean = fal
     var low by remember { mutableStateOf("") }
     var expiry by remember { mutableStateOf<String?>(null) }
     var active by remember { mutableStateOf(true) }
+    var remind by remember { mutableStateOf(true) }     // 到点发通知提醒（关闭仅不提醒，不等于停药）
     var ring by remember { mutableStateOf(false) }      // 像闹钟一样响（存在本机设置里）
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -93,7 +94,7 @@ fun MedEditScreen(id: String?, onBack: () -> Unit, initialPrivate: Boolean = fal
         every = p.every.toString(); on = p.on.toString(); off = p.off.toString()
         start = p.start.ifEmpty { LocalDate.now().toString() }; end = p.end
         stock = m.stock?.let { MedLogic.fmt(it) } ?: ""; low = m.lowStock?.let { MedLogic.fmt(it) } ?: ""
-        expiry = m.expiry; active = m.active
+        expiry = m.expiry; active = m.active; remind = p.remind
         ring = m.id in Prefs.medRingIds(ctx)
     }
 
@@ -111,7 +112,7 @@ fun MedEditScreen(id: String?, onBack: () -> Unit, initialPrivate: Boolean = fal
         val n = name.trim()
         if (n.isEmpty()) { error = "请填写药品名称"; return }
         val list = times.mapIndexed { i, t -> MedTime(t.time, amounts.getOrNull(i)?.toDoubleOrNull() ?: 0.0) }
-        val plan = MedPlan(mode, list.sortedBy { it.time }, weekdays.toSet(), every.toIntOrNull() ?: 0, on.toIntOrNull() ?: 0, off.toIntOrNull() ?: 0, start, end)
+        val plan = MedPlan(mode, list.sortedBy { it.time }, weekdays.toSet(), every.toIntOrNull() ?: 0, on.toIntOrNull() ?: 0, off.toIntOrNull() ?: 0, start, end, remind)
         MedLogic.validate(plan)?.let { error = it; return }
         val st = stock.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull()
         if (stock.isNotBlank() && (st == null || st < 0)) { error = "库存要填数字"; return }
@@ -197,17 +198,32 @@ fun MedEditScreen(id: String?, onBack: () -> Unit, initialPrivate: Boolean = fal
             OutlinedTextField(value = note, onValueChange = { note = it.take(200) }, label = { Text("备注（选填）") }, minLines = 3, modifier = Modifier.fillMaxWidth())
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("提醒")
-                    Text(if (active) "到点会提醒" else "已停用：不再提醒，记录保留", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("正在服用")
+                    Text(if (active) "按计划排入“今天”并统计服药记录；关掉即为停药" else "已停药：不再排入今天也不再提醒，历史记录保留",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = active, onCheckedChange = { active = it })
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("到点提醒")
+                    Text(
+                        when {
+                            !active -> "已停药，不再提醒"
+                            remind -> "到点发通知提醒吃药"
+                            else -> "不发吃药通知，但仍留在“今天”列表里（不等于停药）"
+                        },
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(checked = remind, onCheckedChange = { remind = it }, enabled = active)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("像闹钟一样响")
                     Text("用闹钟铃声，一直响到点“已服用 / 跳过”。必须按时吃的药建议打开", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(checked = ring, onCheckedChange = { ring = it }, enabled = active)
+                Switch(checked = ring, onCheckedChange = { ring = it }, enabled = active && remind)
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (existing != null) {
@@ -219,7 +235,7 @@ fun MedEditScreen(id: String?, onBack: () -> Unit, initialPrivate: Boolean = fal
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("删除药品") },
-            text = { Text("删除后不再提醒。以前的服药记录会保留在“记录”里。只是暂时不吃的话，可以关掉“提醒”开关。") },
+            text = { Text("删除后不再提醒。以前的服药记录会保留在“记录”里。只是暂时不吃的话，可以关掉“正在服用”设为停药。") },
             confirmButton = { TextButton(onClick = { confirmDelete = false; existing?.let { vm.delete(it.id, onBack) } }) { Text("删除", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } }
         )
